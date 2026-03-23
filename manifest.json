@@ -2,7 +2,7 @@
   "name": "Gastos Personales",
   "short_name": "Gastos",
   "description": "Registro de gastos personales mensuales",
-  "start_url": "/index.html",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#0d0d10",
   "theme_color": "#0d0d10",
