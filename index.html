@@ -503,15 +503,15 @@ window.addExpense=async function(){
   const nota=document.getElementById('inp-nota').value.trim();
   const amount=parseFloat(document.getElementById('inp-amount').value);
   const cat=document.getElementById('inp-cat').value;
-  const dia=document.getElementById('inp-dia').value.padStart(2,'0');
-  const mes=document.getElementById('inp-mes').value.padStart(2,'0');
-  const anio=document.getElementById('inp-anio').value;
+  const dia=String(document.getElementById('inp-dia').value).padStart(2,'0');
+  const mes=String(document.getElementById('inp-mes').value).padStart(2,'0');
+  const anio=String(document.getElementById('inp-anio').value);
   const date=anio&&mes&&dia?`${anio}-${mes}-${dia}`:'';
   const dateDisplay=anio&&mes&&dia?`${dia}/${mes}/${anio}`:'';
   const cuotas=parseInt(document.getElementById('inp-cuotas').value)||1;
   if(!selPayType){showToast('Seleccioná un medio de pago');return}
   if(!amount||amount<=0){showToast('Ingresá un monto válido');return}
-  if(!date||!anio||anio.length!==4){showToast('Ingresá una fecha válida (DD MM AAAA)');return}
+  if(!date||!anio||String(anio).length!==4){showToast('Ingresá una fecha válida (DD MM AAAA)');return}
   // Verificar mes cerrado con snapshot fresco de Firebase
   try{
     const snap=await getDoc(doc(db,'gp_closedMonths',aKey()));
@@ -541,7 +541,14 @@ window.addExpense=async function(){
     document.getElementById('btn-C').className='pay-btn';
     document.getElementById('cuotas-field').style.display='none';
     showToast('Gasto registrado ✓');
-  }catch(e){showToast('Error al guardar');}
+  }catch(e){
+    console.error('Error Firebase:', e);
+    if(e.code==='permission-denied'){
+      showToast('Sin permisos — revisá Firebase ⚠');
+    } else {
+      showToast('Error: '+e.message);
+    }
+  }
   if(btn){btn.disabled=false;btn.textContent='+ Agregar gasto';}
 };
 
