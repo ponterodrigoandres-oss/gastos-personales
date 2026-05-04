@@ -50,6 +50,13 @@ body{display:flex;flex-direction:column;max-width:430px;margin:0 auto;min-height
 .field label{display:block;font-size:12px;color:var(--text2);margin-bottom:4px;font-weight:500}
 .field input,.field select{width:100%;padding:9px 12px;border-radius:var(--rsm);border:1px solid var(--border2);background:var(--bg3);color:var(--text);font-family:var(--font);font-size:15px;outline:none;transition:border-color .2s;appearance:none;-webkit-appearance:none}
 .field input:focus,.field select:focus{border-color:var(--accent)}
+
+/* Ajuste específico para el input de fecha nativo */
+input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.6);
+  cursor: pointer;
+}
+
 .field select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%238e8da0' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .pay-toggle{display:flex;gap:8px}
@@ -157,7 +164,6 @@ body{display:flex;flex-direction:column;max-width:430px;margin:0 auto;min-height
 
 <div class="main">
 
-  <!-- GASTOS -->
   <div id="section-gastos" class="section active">
     <div class="card" id="form-card">
       <div class="card-title">Nuevo gasto</div>
@@ -177,13 +183,9 @@ body{display:flex;flex-direction:column;max-width:430px;margin:0 auto;min-height
           </select>
         </div>
         <div class="field">
-        <label>Fecha</label>
-        <div style="display:grid;grid-template-columns:2fr 2fr 3fr;gap:8px">
-          <input type="number" id="inp-dia" placeholder="DD" min="1" max="31" inputmode="numeric" style="text-align:center"/>
-          <input type="number" id="inp-mes" placeholder="MM" min="1" max="12" inputmode="numeric" style="text-align:center"/>
-          <input type="number" id="inp-anio" placeholder="AAAA" min="2020" max="2099" inputmode="numeric" style="text-align:center"/>
+          <label>Fecha</label>
+          <input type="date" id="inp-fecha"/>
         </div>
-      </div>
       </div>
       <div class="field">
         <label>Nota <span style="color:var(--text3);font-weight:400">(opcional)</span></label>
@@ -219,7 +221,6 @@ body{display:flex;flex-direction:column;max-width:430px;margin:0 auto;min-height
     </div>
   </div>
 
-  <!-- RESUMEN -->
   <div id="section-resumen" class="section">
     <div class="tc-card">
       <div class="tc-label">A pagar con tarjeta este mes</div>
@@ -248,7 +249,6 @@ body{display:flex;flex-direction:column;max-width:430px;margin:0 auto;min-height
       <div class="card-title">Por categoría</div>
       <div id="r-cats"><div class="empty">Sin gastos este mes.</div></div>
     </div>
-    <!-- GRÁFICOS integrados -->
     <div class="card" style="padding-bottom:8px">
       <div style="display:flex;gap:0;background:var(--bg3);border-radius:99px;padding:3px;margin-bottom:14px">
         <button id="gtab-mes" class="tab active" style="border-radius:99px" onclick="setGTab('mes')">Este mes</button>
@@ -273,7 +273,6 @@ body{display:flex;flex-direction:column;max-width:430px;margin:0 auto;min-height
     <div id="close-month-area"></div>
   </div>
 
-  <!-- HISTORIAL -->
   <div id="section-historial" class="section">
     <div class="card">
       <div class="card-title">Resumen por mes</div>
@@ -283,7 +282,6 @@ body{display:flex;flex-direction:column;max-width:430px;margin:0 auto;min-height
 
 </div>
 
-<!-- MODAL CERRAR MES -->
 <div class="modal-overlay hidden" id="modal-close">
   <div class="modal">
     <h3>Cerrar mes</h3>
@@ -296,7 +294,6 @@ body{display:flex;flex-direction:column;max-width:430px;margin:0 auto;min-height
 </div>
 
 
-<!-- MODAL INGRESO EXTRA -->
 <div class="modal-overlay hidden" id="modal-extra">
   <div class="modal">
     <h3>Ingreso extra</h3>
@@ -340,19 +337,16 @@ let casitaLoaded = false;
 
 async function loadCasitaData() {
   try {
-    // Sueldo de Rodri
     const cfgSnap = await getDoc(doc(db, 'config', 'shared'));
     if (cfgSnap.exists()) {
       casitaIncome1 = cfgSnap.data().income1 || 0;
       casitaIncome2 = cfgSnap.data().income2 || 0;
     }
-    // Gastos de Casita en tiempo real
     const q = query(collection(db, 'expenses'), orderBy('createdAt', 'desc'));
     onSnapshot(q, snap => {
       casitaExpenses = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       if (casitaLoaded) renderResumen();
     });
-    // Meses cerrados de Casita en tiempo real
     onSnapshot(collection(db, 'closedMonths'), snap => {
       casitaClosedMonths = {};
       snap.docs.forEach(d => { casitaClosedMonths[d.id] = d.data(); });
@@ -366,12 +360,10 @@ async function loadCasitaData() {
   }
 }
 
-// Calcula presupuesto disponible = sueldo Rodri − su parte en Casita ese mes
 function getCasitaBudget(monthKey) {
   if (!casitaIncome1) return null;
   const tot = casitaIncome1 + casitaIncome2;
   let s1 = tot > 0 ? casitaIncome1 / tot : 0.5;
-  // Si el mes está cerrado en Casita, usamos la proporción que quedó grabada
   if (casitaClosedMonths[monthKey]) s1 = casitaClosedMonths[monthKey].s1 ?? s1;
   const gastosCasita = casitaExpenses
     .filter(e => e.monthKey === monthKey)
@@ -391,14 +383,10 @@ const now=new Date();
 let aYear=now.getFullYear(),aMonth=now.getMonth();
 let appReady=false;
 
-// ── Firebase listeners para Gastos Personales ────────────────────────────────
-// Colecciones propias: gp_expenses, gp_closedMonths, gp_config (budget+extra)
-
 function listenGPData(){
   let listenersReady=0;
   function checkReady(){ if(++listenersReady>=3) appReady=true; }
 
-  // Gastos
   const q=query(collection(db,'gp_expenses'),orderBy('createdAt','desc'));
   onSnapshot(q, snap=>{
     expenses=snap.docs.map(d=>({fbId:d.id,...d.data()}));
@@ -407,16 +395,14 @@ function listenGPData(){
     if(appReady){renderResumen();renderGraficos();}
   },e=>console.warn('gp_expenses error',e));
 
-  // Meses cerrados — crítico: updateMonthUI siempre para mostrar/ocultar form
   onSnapshot(collection(db,'gp_closedMonths'), snap=>{
     closedMonths={};
     snap.docs.forEach(d=>{closedMonths[d.id]=d.data();});
     checkReady();
-    updateMonthUI();  // siempre, no solo cuando appReady
+    updateMonthUI();
     if(appReady){renderResumen();renderHistorial();}
   },e=>console.warn('gp_closedMonths error',e));
 
-  // Config (budget + extraIncome)
   onSnapshot(doc(db,'gp_config','data'), snap=>{
     if(snap.exists()){
       budget=snap.data().budget||{};
@@ -426,7 +412,7 @@ function listenGPData(){
     if(appReady){renderResumen();}
   },e=>{
     console.warn('gp_config error',e);
-    checkReady(); // config puede no existir aún, igual activar ready
+    checkReady();
   });
 }
 
@@ -503,22 +489,24 @@ window.addExpense=async function(){
   const nota=document.getElementById('inp-nota').value.trim();
   const amount=parseFloat(document.getElementById('inp-amount').value);
   const cat=document.getElementById('inp-cat').value;
-  const dia=String(document.getElementById('inp-dia').value).padStart(2,'0');
-  const mes=String(document.getElementById('inp-mes').value).padStart(2,'0');
-  const anio=String(document.getElementById('inp-anio').value);
-  const date=anio&&mes&&dia?`${anio}-${mes}-${dia}`:'';
-  const dateDisplay=anio&&mes&&dia?`${dia}/${mes}/${anio}`:'';
+  
+  // Nueva captura de fecha unificada
+  const fechaVal = document.getElementById('inp-fecha').value;
+  if(!fechaVal){showToast('Ingresá una fecha válida');return}
+  const [yr, mo, dy] = fechaVal.split('-').map(Number);
+  const date = fechaVal;
+  const dateDisplay = `${String(dy).padStart(2,'0')}/${String(mo).padStart(2,'0')}/${yr}`;
+  
   const cuotas=parseInt(document.getElementById('inp-cuotas').value)||1;
   if(!selPayType){showToast('Seleccioná un medio de pago');return}
   if(!amount||amount<=0){showToast('Ingresá un monto válido');return}
-  if(!date||!anio||String(anio).length!==4){showToast('Ingresá una fecha válida (DD MM AAAA)');return}
-  // Verificar mes cerrado con snapshot fresco de Firebase
+
   try{
     const snap=await getDoc(doc(db,'gp_closedMonths',aKey()));
     if(snap.exists()){showToast('Este mes está cerrado 🔒');updateMonthUI();return}
   }catch(e){ if(isClosed()){showToast('Este mes está cerrado 🔒');return} }
-  const[yr,mo]=date.split('-').map(Number);
-  const exp={id:Date.now(),cat,desc,nota,amount,pay:selPayType,date,dateDisplay:dateDisplay||date,month:mk(yr,mo),totalCuotas:cuotas,installments:[]};
+
+  const exp={id:Date.now(),cat,desc,nota,amount,pay:selPayType,date,dateDisplay,month:mk(yr,mo),totalCuotas:cuotas,installments:[]};
   if(selPayType==='C'&&cuotas>1){
     const ia=amount/cuotas;
     for(let i=0;i<cuotas;i++){
@@ -534,8 +522,6 @@ window.addExpense=async function(){
     document.getElementById('inp-desc').value='';
     document.getElementById('inp-nota').value='';
     document.getElementById('inp-amount').value='';
-    document.getElementById('inp-dia').value='';
-    document.getElementById('inp-mes').value='';
     selPayType=null;
     document.getElementById('btn-D').className='pay-btn';
     document.getElementById('btn-C').className='pay-btn';
@@ -543,11 +529,7 @@ window.addExpense=async function(){
     showToast('Gasto registrado ✓');
   }catch(e){
     console.error('Error Firebase:', e);
-    if(e.code==='permission-denied'){
-      showToast('Sin permisos — revisá Firebase ⚠');
-    } else {
-      showToast('Error: '+e.message);
-    }
+    showToast('Error al guardar');
   }
   if(btn){btn.disabled=false;btn.textContent='+ Agregar gasto';}
 };
@@ -593,7 +575,6 @@ function renderResumen(){
     if(e.pay==='D')tD+=e.amount;else tC+=e.amount;
     if(e.isInst||e.totalCuotas>1)tQ+=e.amount;
   });
-  // prev month credit
   let prevM=aMonth===0?11:aMonth,prevY=aMonth===0?aYear-1:aYear;
   let prevC=0;
   getExp(prevM+1,prevY).forEach(e=>{if(e.pay==='C')prevC+=e.amount});
@@ -604,7 +585,6 @@ function renderResumen(){
   document.getElementById('r-cuotas').textContent=fmt(tQ);
   document.getElementById('r-pagar').textContent=fmt(prevC);
 
-  // Budget: base de Casita + ingresos extra
   const bkey=aKey();
   const casitaBudget=getCasitaBudget(bkey);
   const baseBudget = casitaBudget !== null ? casitaBudget : 0;
@@ -615,16 +595,12 @@ function renderResumen(){
   const restante=bval-gastado;
   const pct=bval>0?Math.min(Math.round(gastado/bval*100),100):0;
 
-  // Base (Casita)
   const srcBadge = casitaBudget !== null
     ? `<span style="font-size:10px;background:var(--accent-bg);color:var(--accent);border-radius:99px;padding:1px 8px;font-weight:600;margin-left:6px">Casita</span>`
     : '';
   document.getElementById('r-presupuesto').innerHTML=(casitaBudget!==null?fmt(casitaBudget):'Sin datos')+srcBadge;
-
-  // Extra
   document.getElementById('r-extra').textContent=fmt(totalExtra);
 
-  // Extra tags
   const tagsEl=document.getElementById('extra-tags');
   if(extras.length){
     tagsEl.innerHTML=extras.map((e,i)=>`
@@ -643,14 +619,12 @@ function renderResumen(){
   document.getElementById('budget-pct').textContent=bval>0?pct+'% usado':(casitaBudget===null?'Conectando con Casita…':'');
   document.getElementById('budget-rest-lbl').textContent=bval>0?(restante>=0?`Quedan ${fmt(restante)}`:`⚠ Excediste ${fmt(Math.abs(restante))}`):'';
 
-  // Cats
   const catMap={};mexp.forEach(e=>{catMap[e.cat]=(catMap[e.cat]||0)+e.amount});
   const sorted=Object.entries(catMap).sort((a,b)=>b[1]-a[1]);
   const rc=document.getElementById('r-cats');
   if(!sorted.length){rc.innerHTML='<div class="empty">Sin gastos este mes.</div>';return}
   rc.innerHTML=sorted.map(([cat,amt])=>`<div class="cat-row"><span style="font-size:14px;color:var(--text)">${cat}</span><span style="font-size:14px;font-weight:600;font-family:var(--mono)">${fmt(amt)}</span></div>`).join('');
 
-  // Close area
   const area=document.getElementById('close-month-area');
   if(!isClosed()){
     area.innerHTML=`<div class="close-box"><p>Cerrá el mes para congelar los datos. No podrás agregar ni eliminar gastos.</p><button class="btn btn-amber" onclick="openCloseModal()">🔒 Cerrar mes</button></div>`;
@@ -659,7 +633,7 @@ function renderResumen(){
   }
 }
 
-// PIE
+// PIE & CHARTS
 function drawPie(slices,active){
   const cv=document.getElementById('pie-chart');if(!cv)return;
   const ctx=cv.getContext('2d'),cx=100,cy=100,r=85,ir=55;
@@ -671,7 +645,6 @@ function drawPie(slices,active){
     ctx.arc(cx+Math.cos(mid)*offset,cy+Math.sin(mid)*offset,r,s.startAngle,s.startAngle+s.angle);
     ctx.arc(cx+Math.cos(mid)*offset,cy+Math.sin(mid)*offset,ir,s.startAngle+s.angle,s.startAngle,true);
     ctx.closePath();ctx.fillStyle=s.color;ctx.fill();
-    if(i===active){ctx.strokeStyle='rgba(255,255,255,.2)';ctx.lineWidth=2;ctx.stroke()}
   });
 }
 function setPieCenter(slices,active){
@@ -700,24 +673,6 @@ window.hlSlice=function(i){
   activeSlice=activeSlice===i?-1:i;
   drawPie(currentSlices,activeSlice);setPieCenter(currentSlices,activeSlice);renderLegend(currentSlices,activeSlice);
 };
-function initPieClick(slices){
-  const cv=document.getElementById('pie-chart');if(!cv)return;
-  cv.onclick=function(e){
-    const rect=cv.getBoundingClientRect();
-    const x=(e.clientX-rect.left)*(200/rect.width)-100;
-    const y=(e.clientY-rect.top)*(200/rect.height)-100;
-    const dist=Math.sqrt(x*x+y*y);
-    if(dist<55||dist>85){activeSlice=-1;drawPie(slices,-1);setPieCenter(slices,-1);renderLegend(slices,-1);return}
-    let ang=Math.atan2(y,x);
-    if(ang<-Math.PI/2)ang+=Math.PI*2;
-    const hit=slices.findIndex(s=>{
-      let ea=s.startAngle+s.angle,sa=s.startAngle;
-      if(sa<-Math.PI/2)sa+=Math.PI*2;if(ea<-Math.PI/2)ea+=Math.PI*2;
-      return ang>=sa&&ang<ea;
-    });
-    if(hit>=0)window.hlSlice(hit);
-  };
-}
 
 function renderGraficos(){
   const mexp=filtered();
@@ -737,36 +692,9 @@ function renderGraficos(){
       const s={cat,amt,angle,startAngle:sa,color:PIE_COLORS[i%PIE_COLORS.length],pct:Math.round(amt/total*100)};
       sa+=angle;return s;
     });
-    activeSlice=-1;drawPie(currentSlices,-1);setPieCenter(currentSlices,-1);renderLegend(currentSlices,-1);initPieClick(currentSlices);
+    activeSlice=-1;drawPie(currentSlices,-1);setPieCenter(currentSlices,-1);renderLegend(currentSlices,-1);
   }
 
-  // BAR — últimos 6 meses
-  const blabels=[],bdeb=[],bcred=[];
-  for(let i=5;i>=0;i--){
-    let m=aMonth-i,y=aYear;
-    if(m<0){m+=12;y--}
-    const exps=getExp(m+1,y);let td=0,tc=0;
-    exps.forEach(e=>{if(e.pay==='D')td+=e.amount;else tc+=e.amount});
-    blabels.push(MONTHS[m].substring(0,3));bdeb.push(Math.round(td));bcred.push(Math.round(tc));
-  }
-  if(barInst)barInst.destroy();
-  barInst=new Chart(document.getElementById('bar-chart').getContext('2d'),{
-    type:'bar',
-    data:{labels:blabels,datasets:[
-      {label:'Débito',data:bdeb,backgroundColor:'rgba(46,207,130,.7)',borderRadius:4,stack:'s'},
-      {label:'Crédito',data:bcred,backgroundColor:'rgba(245,166,35,.7)',borderRadius:4,stack:'s'}
-    ]},
-    options:{
-      responsive:true,maintainAspectRatio:false,
-      plugins:{legend:{labels:{color:'#8e8da0',font:{family:'DM Sans',size:11}}},tooltip:{callbacks:{label:c=>' '+fmt(c.raw)}}},
-      scales:{
-        x:{ticks:{color:'#8e8da0',font:{size:11}},grid:{color:'rgba(255,255,255,.04)'}},
-        y:{ticks:{color:'#8e8da0',font:{size:11},callback:v=>fmt(v)},grid:{color:'rgba(255,255,255,.04)'}}
-      }
-    }
-  });
-
-  // LINE — acumulado del mes
   const dayMap={};
   mexp.forEach(e=>{if(e.date){const d=e.date.substring(8);dayMap[d]=(dayMap[d]||0)+e.amount}});
   const days=Object.keys(dayMap).sort();let acum=0;
@@ -781,7 +709,7 @@ function renderGraficos(){
     }]},
     options:{
       responsive:true,maintainAspectRatio:false,
-      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+fmt(c.raw)}}},
+      plugins:{legend:{display:false}},
       scales:{
         x:{ticks:{color:'#8e8da0',font:{size:11}},grid:{color:'rgba(255,255,255,.04)'}},
         y:{ticks:{color:'#8e8da0',font:{size:11},callback:v=>fmt(v)},grid:{color:'rgba(255,255,255,.04)'}}
@@ -789,7 +717,6 @@ function renderGraficos(){
     }
   });
 }
-
 
 function renderBarChart(){
   const blabels=[],bdeb=[],bcred=[];
@@ -809,7 +736,7 @@ function renderBarChart(){
     ]},
     options:{
       responsive:true,maintainAspectRatio:false,
-      plugins:{legend:{labels:{color:'#8e8da0',font:{family:'DM Sans',size:11}}},tooltip:{callbacks:{label:c=>' '+fmt(c.raw)}}},
+      plugins:{legend:{labels:{color:'#8e8da0',font:{family:'DM Sans',size:11}}}},
       scales:{
         x:{ticks:{color:'#8e8da0',font:{size:11}},grid:{color:'rgba(255,255,255,.04)'}},
         y:{ticks:{color:'#8e8da0',font:{size:11},callback:v=>fmt(v)},grid:{color:'rgba(255,255,255,.04)'}}
@@ -928,9 +855,9 @@ window.setGTab=function(tab){
   if(tab==='evol'){renderBarChart()}
 };
 
-document.getElementById('inp-dia').value=now.getDate();
-document.getElementById('inp-mes').value=now.getMonth()+1;
-document.getElementById('inp-anio').value=now.getFullYear();
+// Inicialización de fecha de hoy en el nuevo input
+document.getElementById('inp-fecha').value = now.toISOString().split('T')[0];
+
 updateMonthUI();
 listenGPData();
 loadCasitaData();
