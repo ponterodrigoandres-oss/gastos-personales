@@ -140,6 +140,22 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .modal-actions{display:flex;flex-direction:column;gap:10px}
 .toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 20px;border-radius:99px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .3s;z-index:999;white-space:nowrap}
 .toast.show{opacity:1}
+.sub-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border)}
+.sub-row:last-child{border-bottom:none}
+.sub-row-info{flex:1;min-width:0}
+.sub-row-name{font-size:14px;font-weight:500;color:var(--text)}
+.sub-row-amt{font-size:12px;color:var(--text3);font-family:var(--mono)}
+.sub-toggle{width:38px;height:22px;border-radius:99px;border:none;cursor:pointer;position:relative;flex-shrink:0;transition:background .2s}
+.sub-toggle.on{background:var(--accent)}
+.sub-toggle.off{background:var(--bg4)}
+.sub-toggle::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s}
+.sub-toggle.on::after{transform:translateX(16px)}
+.sub-row-del{background:none;border:none;color:var(--text3);cursor:pointer;font-size:15px;padding:2px 4px;flex-shrink:0}
+.sub-summary-row{display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border)}
+.sub-summary-row:last-child{border-bottom:none}
+.sub-summary-name{font-size:13px;color:var(--text)}
+.sub-summary-amt{font-size:13px;font-weight:500;font-family:var(--mono);color:var(--text)}
+.sub-badge-off{font-size:9px;background:var(--bg4);color:var(--text3);border-radius:99px;padding:1px 6px;margin-left:6px}
 </style>
 </head>
 <body>
@@ -246,6 +262,13 @@ input[type="date"]::-webkit-calendar-picker-indicator {
       <div class="budget-labels"><span id="budget-pct"></span><span id="budget-rest-lbl"></span></div>
     </div>
     <div class="card">
+      <div class="card-title" style="display:flex;align-items:center;justify-content:space-between">
+        <span>Suscripciones</span>
+        <button onclick="openSubs()" style="background:none;border:none;color:var(--blue);font-size:12px;font-weight:600;cursor:pointer;font-family:var(--font)">Gestionar</button>
+      </div>
+      <div id="subs-summary"><div class="empty">Sin suscripciones cargadas.</div></div>
+    </div>
+    <div class="card">
       <div class="card-title">Por categoría</div>
       <div id="r-cats"><div class="empty">Sin gastos este mes.</div></div>
     </div>
@@ -307,6 +330,23 @@ input[type="date"]::-webkit-calendar-picker-indicator {
       <button class="btn btn-ghost" onclick="closeModal('modal-extra')">Cerrar</button>
     </div>
     <div id="extra-list-modal" style="margin-top:16px"></div>
+  </div>
+</div>
+
+
+<div class="modal-overlay hidden" id="modal-subs">
+  <div class="modal">
+    <h3>Suscripciones</h3>
+    <p>Se cargan automáticamente cada mes como gasto en Crédito, categoría Suscripciones.</p>
+    <div class="row2">
+      <div class="field"><label>Nombre</label><input type="text" id="inp-sub-name" placeholder="Ej: Spotify"/></div>
+      <div class="field"><label>Monto ($)</label><input type="number" id="inp-sub-amt" placeholder="0" inputmode="decimal"/></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-primary" onclick="saveSub()" style="background:var(--blue);color:#0d0d10">+ Agregar</button>
+      <button class="btn btn-ghost" onclick="closeModal('modal-subs')">Cerrar</button>
+    </div>
+    <div id="subs-list-modal" style="margin-top:16px"></div>
   </div>
 </div>
 
@@ -376,12 +416,13 @@ const MONTHS=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto',
 const PIE_COLORS=['#2ecf82','#f5a623','#5b8dee','#f55252','#a78bfa','#fb923c','#22d3ee','#e879f9','#86efac','#fbbf24'];
 const ICONS={'🚗 Auto':'🚗','📱 Suscripciones':'📱','💕 Salidas Sofi':'💕','🍻 Salidas Amigos':'🍻','🏠 Gastos Casa':'🏠','🛒 Gastos Varios':'🛒','🚌 Transporte':'🚌','💳 Cuotas':'💳','📈 Inversión':'📈','💸 Pago Deuda':'💸','🍽️ Comida':'🍽️','🏥 Salud':'🏥','👕 Indumentaria':'👕'};
 
-let expenses=[],closedMonths={},budget={},extraIncome={};
+let expenses=[],closedMonths={},budget={},extraIncome={},subscriptions=[];
 let selPayType=null,currentSlices=[],activeSlice=-1;
 let barInst=null,lineInst=null;
 const now=new Date();
 let aYear=now.getFullYear(),aMonth=now.getMonth();
 let appReady=false;
+let subsLoaded=false;
 
 function listenGPData(){
   let listenersReady=0;
@@ -421,6 +462,124 @@ async function saveConfig(){
     await setDoc(doc(db,'gp_config','data'),{budget,extraIncome},{merge:true});
   }catch(e){console.warn('saveConfig error',e);}
 }
+
+// ── Suscripciones ─────────────────────────────────────────────────────────────
+function listenSubs(){
+  onSnapshot(collection(db,'gp_subscriptions'), snap=>{
+    subscriptions=snap.docs.map(d=>({fbId:d.id,...d.data()}));
+    if(!subsLoaded){
+      subsLoaded=true;
+      if(subscriptions.length===0){
+        seedSubscriptionsIfEmpty();
+      } else {
+        generateSubscriptionExpenses();
+      }
+    }
+    renderSubsSummary();
+    if(document.getElementById('modal-subs').classList.contains('hidden')===false) renderSubsListModal();
+  },e=>console.warn('gp_subscriptions error',e));
+}
+
+// Genera el gasto del mes actual (real, hoy) para cada suscripción activa que todavía no lo tenga
+async function generateSubscriptionExpenses(){
+  const key=mk(now.getFullYear(),now.getMonth()+1);
+  const active=subscriptions.filter(s=>s.active!==false);
+  for(const sub of active){
+    const yaExiste=expenses.some(e=>e.subscriptionId===sub.fbId&&e.month===key);
+    if(yaExiste) continue;
+    try{
+      const dd=String(now.getDate()).padStart(2,'0');
+      const mm=String(now.getMonth()+1).padStart(2,'0');
+      const exp={
+        id:Date.now()+Math.random(),
+        cat:'📱 Suscripciones', desc:sub.name, nota:'Generado automáticamente',
+        amount:sub.amount||0, pay:'C',
+        date:`${now.getFullYear()}-${mm}-${dd}`,
+        dateDisplay:`${dd}/${mm}/${now.getFullYear()}`,
+        month:key, totalCuotas:1, installments:[],
+        subscriptionId:sub.fbId
+      };
+      await addDoc(collection(db,'gp_expenses'),{...exp,createdAt:serverTimestamp()});
+    }catch(e){console.warn('Error generando suscripción',sub.name,e);}
+  }
+}
+
+async function seedSubscriptionsIfEmpty(){
+  if(subscriptions.length>0)return; // ya hay datos, no tocar
+  const defaults=['La Nación','Boca Juniors','PedidosYa','Seguro Auto','Gym'];
+  try{
+    for(const name of defaults){
+      await addDoc(collection(db,'gp_subscriptions'),{name,amount:0,active:true,createdAt:serverTimestamp()});
+    }
+  }catch(e){console.warn('Error precargando suscripciones',e);}
+}
+
+window.openSubs=function(){
+  document.getElementById('inp-sub-name').value='';
+  document.getElementById('inp-sub-amt').value='';
+  renderSubsListModal();
+  document.getElementById('modal-subs').classList.remove('hidden');
+};
+
+function renderSubsListModal(){
+  const el=document.getElementById('subs-list-modal');
+  if(!subscriptions.length){el.innerHTML='<div style="font-size:13px;color:var(--text3);text-align:center;padding:8px 0">Sin suscripciones cargadas.</div>';return}
+  el.innerHTML='<div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Cargadas</div>'+
+    subscriptions.map(s=>`
+      <div class="sub-row">
+        <button class="sub-toggle ${s.active!==false?'on':'off'}" onclick="toggleSub('${s.fbId}',${s.active===false})"></button>
+        <div class="sub-row-info">
+          <div class="sub-row-name">${s.name}</div>
+          <div class="sub-row-amt">${fmt(s.amount||0)}/mes</div>
+        </div>
+        <button class="sub-row-del" onclick="deleteSub('${s.fbId}')">×</button>
+      </div>`).join('');
+}
+
+function renderSubsSummary(){
+  const el=document.getElementById('subs-summary');
+  if(!el)return;
+  if(!subscriptions.length){el.innerHTML='<div class="empty">Sin suscripciones cargadas.</div>';return}
+  const activeSubs=subscriptions.filter(s=>s.active!==false);
+  const total=activeSubs.reduce((s,x)=>s+(x.amount||0),0);
+  el.innerHTML=subscriptions.map(s=>`
+    <div class="sub-summary-row">
+      <span class="sub-summary-name">${s.name}${s.active===false?'<span class="sub-badge-off">pausada</span>':''}</span>
+      <span class="sub-summary-amt">${fmt(s.amount||0)}</span>
+    </div>`).join('')+
+    `<div class="sub-summary-row" style="border-top:1px solid var(--border2);margin-top:4px;padding-top:9px">
+      <span class="sub-summary-name" style="font-weight:600">Total mensual activo</span>
+      <span class="sub-summary-amt" style="font-weight:600;color:var(--blue)">${fmt(total)}</span>
+    </div>`;
+}
+
+window.saveSub=async function(){
+  const name=document.getElementById('inp-sub-name').value.trim();
+  const amount=parseFloat(document.getElementById('inp-sub-amt').value)||0;
+  if(!name){showToast('Ingresá un nombre');return}
+  try{
+    await addDoc(collection(db,'gp_subscriptions'),{name,amount,active:true,createdAt:serverTimestamp()});
+    document.getElementById('inp-sub-name').value='';
+    document.getElementById('inp-sub-amt').value='';
+    showToast('Suscripción agregada ✓');
+  }catch(e){showToast('Error al guardar');}
+};
+
+window.toggleSub=async function(fbId,activate){
+  try{
+    await setDoc(doc(db,'gp_subscriptions',fbId),{active:activate},{merge:true});
+    if(activate) await generateSubscriptionExpenses();
+  }catch(e){showToast('Error al actualizar');}
+};
+
+window.deleteSub=async function(fbId){
+  if(!confirm('¿Eliminar esta suscripción? No se borran los gastos ya generados.'))return;
+  try{
+    await deleteDoc(doc(db,'gp_subscriptions',fbId));
+    showToast('Suscripción eliminada');
+  }catch(e){showToast('Error al eliminar');}
+};
+
 
 const fmt=n=>'$'+Math.round(n).toLocaleString('es-AR');
 const mk=(y,m)=>`${y}-${String(m).padStart(2,'0')}`;
@@ -791,7 +950,7 @@ window.closeModal=function(id){document.getElementById(id).classList.add('hidden
 
 function refreshTab(name){
   if(name==='gastos')renderExpenses();
-  else if(name==='resumen'){renderResumen();renderGraficos();}
+  else if(name==='resumen'){renderResumen();renderGraficos();renderSubsSummary();}
   else if(name==='historial')renderHistorial();
 }
 
@@ -861,6 +1020,7 @@ document.getElementById('inp-fecha').value = now.toISOString().split('T')[0];
 updateMonthUI();
 listenGPData();
 loadCasitaData();
+listenSubs();
 </script>
 </body>
 </html>
